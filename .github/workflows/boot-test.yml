@@ -1,0 +1,52 @@
+name: Boot test and qcow2
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Build run that holds the firmware
+        required: true
+      flavour:
+        type: choice
+        options: [standard, full]
+        default: standard
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf sshpass
+          sudo chmod 666 /dev/kvm
+      - name: Firmware
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          FLAVOUR: ${{ inputs.flavour }}
+        run: |
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n "openwrt-$FLAVOUR" -D fw
+          (cd fw && sha256sum -c sha256sums)
+      - name: Boot, check, upgrade, check again
+        run: bash boot-test/run.sh fw
+      - uses: actions/upload-artifact@v7
+        with:
+          name: qcow2-${{ inputs.flavour }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: boot-log-${{ inputs.flavour }}
+          path: "*.serial.log"
+          if-no-files-found: warn

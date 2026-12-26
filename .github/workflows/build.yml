@@ -91,6 +91,7 @@ jobs:
           images=bin/targets/x86/64
           (cd "$images" && sha256sum -c sha256sums)
           mkdir -p out
+          for q in "$images"/*squashfs-combined*.qcow2; do [ ! -e "$q" ] || gzip -1 "$q"; done
           cp "$images"/*squashfs-combined*.gz "$images"/*.manifest "$images"/{config,feeds,version}.buildinfo out/
           grep '^uhttpd' out/*.manifest
           git rev-parse HEAD > out/source-revision.txt
