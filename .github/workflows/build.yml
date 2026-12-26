@@ -6,6 +6,9 @@ on:
       lede_ref:
         description: Commit of coolsnowwolf/lede
         default: acbe5e7b35e476e5efc4e3d4a4783e69b16e9cbc
+      flavours:
+        description: Which to build, as a JSON list
+        default: '["standard","full"]'
 
 permissions:
   contents: read
@@ -22,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flavour: [standard, full]
+        flavour: ${{ fromJSON(inputs.flavours) }}
     steps:
       - uses: actions/checkout@v7
         with:
