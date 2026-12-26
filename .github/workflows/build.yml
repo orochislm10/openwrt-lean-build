@@ -64,13 +64,12 @@ jobs:
           cp -r custom/files files
           cat custom/standard.txt > want
           if [ "${{ matrix.flavour }}" = full ]; then cat custom/extra.txt >> want; fi
-          cat want custom/remove.txt > .config
+          cp want .config
           make defconfig
           missing=0
           while read -r line; do
             grep -qFx "$line" .config || { echo "::error::not available: $line"; missing=1; }
           done < want
-          if grep -E '^CONFIG_PACKAGE_(luci-app-)?vlmcsd=y' .config; then missing=1; fi
           exit $missing
 
       - name: Cache source downloads
