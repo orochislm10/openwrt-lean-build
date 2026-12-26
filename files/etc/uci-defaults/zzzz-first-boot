@@ -25,7 +25,7 @@ fi
 for s in openclash passwall passwall_server passwall2 passwall2_server shadowsocksr homeproxy \
 	adguardhome mosdns smartdns dockerd samba4 vsftpd zerotier cloudflared miniupnpd sqm \
 	frpc frps ddns-go natmap easytier openvpn mwan3 pbr udpxy aria2 qbittorrent openlist \
-	filebrowser syncthing rclone minidlna nfsd netdata wechatpush watchcat vlmcsd kms; do
+	filebrowser syncthing rclone minidlna nfsd netdata wechatpush watchcat vlmcsd kms haproxy 3proxy microsocks; do
 	[ -x "/etc/init.d/$s" ] && { "/etc/init.d/$s" disable; "/etc/init.d/$s" stop; } >/dev/null 2>&1
 done
 
