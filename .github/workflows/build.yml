@@ -73,7 +73,10 @@ jobs:
           while read -r line; do
             grep -qFx "$line" .config || { echo "::error::not available: $line"; missing=1; }
           done < want
-          exit $missing
+          [ $missing = 0 ]
+          python3 custom/check-deps.py .
+          # The check must notice the case that broke an earlier build.
+          if python3 custom/check-deps.py . luci-app-pbr >/dev/null; then echo "::error::the dependency check does not work"; exit 1; fi
 
       - name: Cache source downloads
         uses: actions/cache@v6
