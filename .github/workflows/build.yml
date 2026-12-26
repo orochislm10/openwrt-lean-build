@@ -1,0 +1,117 @@
+name: Build x86-64
+
+on:
+  workflow_dispatch:
+    inputs:
+      lede_ref:
+        description: Commit of coolsnowwolf/lede
+        default: acbe5e7b35e476e5efc4e3d4a4783e69b16e9cbc
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: ${{ matrix.flavour }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix:
+        flavour: [standard, full]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: coolsnowwolf/lede
+          ref: ${{ inputs.lede_ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: custom
+          persist-credentials: false
+
+      - name: Prepare the runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force >/dev/null || true
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ack antlr3 asciidoc autoconf automake autopoint binutils bison \
+            build-essential bzip2 ccache clang cmake cpio curl device-tree-compiler \
+            fastjar file flex g++-multilib gawk gcc-multilib gettext genisoimage \
+            git gperf help2man intltool jq libc6-dev-i386 libelf-dev libfuse-dev \
+            libglib2.0-dev libgmp-dev libltdl-dev libmpc-dev libmpfr-dev \
+            libncurses-dev libnsl-dev libpython3-dev libreadline-dev libssl-dev \
+            libtool llvm ninja-build p7zip-full patch pkgconf python3 python3-dev \
+            python3-pyelftools python3-setuptools qemu-utils rsync scons \
+            squashfs-tools subversion swig texinfo uglifyjs unzip wget xmlto xxd \
+            xz-utils zlib1g-dev zstd
+          sudo apt-get clean
+          df -h .
+
+      - name: Feeds
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Configure
+        run: |
+          cp -r custom/files files
+          cat custom/standard.txt > want
+          if [ "${{ matrix.flavour }}" = full ]; then cat custom/extra.txt >> want; fi
+          cat want custom/remove.txt > .config
+          make defconfig
+          missing=0
+          while read -r line; do
+            grep -qFx "$line" .config || { echo "::error::not available: $line"; missing=1; }
+          done < want
+          if grep -E '^CONFIG_PACKAGE_(luci-app-)?vlmcsd=y' .config; then missing=1; fi
+          exit $missing
+
+      - name: Cache source downloads
+        uses: actions/cache@v6
+        with:
+          path: dl
+          key: dl-${{ matrix.flavour }}-${{ inputs.lede_ref }}
+          restore-keys: dl-
+
+      - name: Toolchain and sources
+        uses: ./.github/actions/prepare-build
+
+      - name: Build
+        run: make -j"$(($(nproc) + 2))" || make -j1 V=s
+
+      - name: Collect
+        run: |
+          set -euo pipefail
+          images=bin/targets/x86/64
+          (cd "$images" && sha256sum -c sha256sums)
+          mkdir -p out
+          cp "$images"/*squashfs-combined*.gz "$images"/*.manifest "$images"/{config,feeds,version}.buildinfo out/
+          grep '^uhttpd' out/*.manifest
+          git rev-parse HEAD > out/source-revision.txt
+          (cd out && sha256sum ./* > ../sums && mv ../sums sha256sums)
+          ls -l out; df -h .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: openwrt-${{ matrix.flavour }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep the logs of a failed build
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs-${{ matrix.flavour }}
+          path: |
+            .config
+            logs/
+          include-hidden-files: true
+          if-no-files-found: warn

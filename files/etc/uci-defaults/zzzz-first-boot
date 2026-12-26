@@ -1,0 +1,34 @@
+#!/bin/sh
+# Runs once on a new install. After an upgrade that keeps settings, do nothing.
+MARK=/etc/first-boot-done
+[ -e "$MARK" ] && exit 0
+
+# Safe to plug into a network that already has a router: own address, no DHCP.
+uci -q batch <<-EOF
+	set network.lan.ipaddr='192.168.1.250'
+	set network.lan.netmask='255.255.255.0'
+	set dhcp.lan.ignore='1'
+	set dhcp.lan.dhcpv6='disabled'
+	set dhcp.lan.ra='disabled'
+	set luci.main.lang='auto'
+	set luci.main.mediaurlbase='/luci-static/argon'
+EOF
+uci commit network; uci commit dhcp; uci commit luci
+
+# OpenClash looks for its core here; use the one built into the firmware.
+if [ -x /usr/libexec/mihomo ] && [ -d /etc/openclash ]; then
+	mkdir -p /etc/openclash/core
+	[ -e /etc/openclash/core/clash_meta ] || ln -s /usr/libexec/mihomo /etc/openclash/core/clash_meta
+fi
+
+# Everything below starts only after the owner switches it on.
+for s in openclash passwall passwall_server passwall2 passwall2_server shadowsocksr homeproxy \
+	adguardhome mosdns smartdns dockerd samba4 vsftpd zerotier cloudflared miniupnpd sqm \
+	frpc frps ddns-go natmap easytier openvpn mwan3 pbr udpxy aria2 qbittorrent openlist \
+	filebrowser syncthing rclone minidlna nfsd netdata wechatpush watchcat; do
+	[ -x "/etc/init.d/$s" ] && { "/etc/init.d/$s" disable; "/etc/init.d/$s" stop; } >/dev/null 2>&1
+done
+
+touch "$MARK"
+grep -qx "$MARK" /etc/sysupgrade.conf 2>/dev/null || echo "$MARK" >> /etc/sysupgrade.conf
+exit 0
